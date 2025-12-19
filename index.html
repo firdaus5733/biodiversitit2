@@ -1,0 +1,529 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  BookOpen, HelpCircle, CheckCircle2, AlertCircle, RefreshCcw, Award, Globe, 
+  Leaf, Database, GraduationCap, DollarSign, Activity, ShoppingCart, 
+  Stethoscope, Hammer, Heart, Sun, Droplets, MapPin, TreeDeciduous, Users,
+  Loader2
+} from 'lucide-react';
+
+const apiKey = "";
+
+// Komponen Pembantu untuk Paparan Imej AI
+const AIImage = ({ prompt, alt, className }) => {
+  const [imageUrl, setImageUrl] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const generateImage = async (retryCount = 0) => {
+      try {
+        setLoading(true);
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              instances: [{ prompt: `${prompt}, realistic educational style, high quality` }],
+              parameters: { sampleCount: 1 }
+            }),
+          }
+        );
+
+        if (response.status === 429 && retryCount < 5) {
+          const delay = Math.pow(2, retryCount) * 1000;
+          setTimeout(() => generateImage(retryCount + 1), delay);
+          return;
+        }
+
+        if (!response.ok) throw new Error('Generation failed');
+
+        const result = await response.json();
+        const base64Data = result.predictions[0].bytesBase64Encoded;
+        setImageUrl(`data:image/png;base64,${base64Data}`);
+        setLoading(false);
+      } catch (err) {
+        if (retryCount >= 5) {
+          setError(true);
+          setLoading(false);
+        } else {
+          const delay = Math.pow(2, retryCount) * 1000;
+          setTimeout(() => generateImage(retryCount + 1), delay);
+        }
+      }
+    };
+
+    generateImage();
+  }, [prompt]);
+
+  if (loading) {
+    return (
+      <div className={`${className} bg-slate-100 flex flex-col items-center justify-center gap-3 border-2 border-dashed border-slate-200`}>
+        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4">
+          Menjana Visual...
+        </span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className={`${className} bg-rose-50 flex items-center justify-center text-rose-400 p-4 text-center text-xs font-bold`}>
+        [Imej: {alt}]
+      </div>
+    );
+  }
+
+  return <img src={imageUrl} alt={alt} className={`${className} object-cover`} />;
+};
+
+const App = () => {
+  const [view, setView] = useState('notes'); 
+  const [currentQuizStep, setCurrentQuizStep] = useState('taking'); 
+  const [answers, setAnswers] = useState({});
+  const [questionsToRepeat, setQuestionsToRepeat] = useState([]);
+  const [isAllCorrect, setIsAllCorrect] = useState(false);
+
+  const allQuestions = [
+    { id: 1, q: "Apakah definisi biodiversiti?", options: ["Kepelbagaian benda bukan hidup", "Kepelbagaian organisma seperti mikroorganisma, haiwan dan tumbuhan", "Kajian tentang batuan", "Proses fotosintesis"], correct: 1, level: "Mudah" },
+    { id: 2, q: "Malaysia diiktiraf sebagai salah satu daripada ___ buah negara Mega Biodiversiti.", options: ["5", "10", "12", "20"], correct: 2, level: "Mudah" },
+    { id: 3, q: "Haiwan yang tidak mempunyai tulang belakang dikenali sebagai...", options: ["Vertebrata", "Mamalia", "Invertebrata", "Amfibia"], correct: 2, level: "Mudah" },
+    { id: 4, q: "Antara berikut, yang manakah sumber makanan dari biodiversiti?", options: ["Kayu jati", "Ikan dan sayur-sayuran", "Petroleum", "Kaca"], correct: 1, level: "Mudah" },
+    { id: 5, q: "Contoh haiwan vertebrata kumpulan Ikan adalah...", options: ["Katak", "Penyu", "Ikan Yu", "Paus"], correct: 2, level: "Mudah" },
+    { id: 6, q: "Tumbuhan berbunga yang mempunyai satu kotiledon dipanggil...", options: ["Dikotiledon", "Monokotiledon", "Konifer", "Lumut"], correct: 1, level: "Mudah" },
+    { id: 7, q: "Apakah organ pernafasan bagi reptilia?", options: ["Insang", "Kulit lembap", "Peparu", "Liang pernafasan"], correct: 2, level: "Mudah" },
+    { id: 8, q: "Spesies yang hanya ditemui di kawasan tertentu sahaja dikenali sebagai...", options: ["Spesies asing", "Spesies endemik", "Spesies umum", "Spesies migrasi"], correct: 1, level: "Mudah" },
+    { id: 9, q: "Antara berikut, yang manakah tumbuhan tidak berbunga?", options: ["Pokok Ros", "Pokok Kelapa", "Paku pakis", "Pokok Durian"], correct: 2, level: "Mudah" },
+    { id: 10, q: "Haiwan manakah yang berdarah panas (Homoiotera)?", options: ["Ikan", "Burung", "Katak", "Ular"], correct: 1, level: "Mudah" }
+  ];
+
+  const [activeQuestions, setActiveQuestions] = useState(allQuestions.map(q => q.id));
+
+  const startQuiz = () => {
+    setView('quiz');
+    setCurrentQuizStep('taking');
+    setAnswers({});
+    setActiveQuestions(allQuestions.map(q => q.id));
+    setIsAllCorrect(false);
+  };
+
+  const submitQuiz = () => {
+    const wrong = [];
+    activeQuestions.forEach(id => {
+      const q = allQuestions.find(curr => curr.id === id);
+      if (answers[id] !== q.correct) {
+        wrong.push(id);
+      }
+    });
+
+    if (wrong.length === 0) {
+      setIsAllCorrect(true);
+      setCurrentQuizStep('finished');
+    } else {
+      setQuestionsToRepeat(wrong);
+      setCurrentQuizStep('review');
+    }
+  };
+
+  const redoWrongQuestions = () => {
+    setActiveQuestions(questionsToRepeat);
+    const newAnswers = { ...answers };
+    questionsToRepeat.forEach(id => delete newAnswers[id]);
+    setAnswers(newAnswers);
+    setCurrentQuizStep('taking');
+  };
+
+  return (
+    <div className="min-h-screen bg-emerald-50/30 font-sans text-slate-900 pb-20">
+      {/* Navigation Bar */}
+      <nav className="bg-emerald-800 text-white p-4 shadow-xl sticky top-0 z-50">
+        <div className="max-w-5xl mx-auto flex justify-between items-center">
+          <div className="flex items-center gap-3 font-black text-2xl tracking-tight">
+            <div className="bg-white p-1 rounded-lg">
+              <Leaf className="w-7 h-7 text-emerald-700" />
+            </div>
+            <span className="hidden sm:inline">BIODIVERSITI T2</span>
+          </div>
+          <div className="flex gap-2">
+            <button 
+              onClick={() => { if(view === 'notes' || isAllCorrect) setView('notes'); }}
+              className={`flex items-center gap-2 px-5 py-2 rounded-xl font-bold transition ${view === 'notes' ? 'bg-white text-emerald-800' : 'hover:bg-emerald-700 text-emerald-100'}`}
+            >
+              <BookOpen className="w-5 h-5" />
+              <span>Nota</span>
+            </button>
+            <button 
+              onClick={startQuiz}
+              className={`flex items-center gap-2 px-5 py-2 rounded-xl font-bold transition ${view === 'quiz' ? 'bg-white text-emerald-800 shadow-inner' : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md'}`}
+            >
+              <HelpCircle className="w-5 h-5" />
+              <span>Mula Kuiz</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-5xl mx-auto p-4 md:p-8">
+        
+        {view === 'notes' ? (
+          <div className="space-y-12 animate-in fade-in zoom-in-95 duration-500">
+            {/* 1. Definisi & Kewujudan */}
+            <section className="relative overflow-hidden bg-white rounded-[2.5rem] shadow-xl border border-emerald-100">
+              <div className="p-8 md:p-12 relative z-10">
+                <div className="inline-block px-4 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm font-black mb-4 uppercase tracking-widest">
+                  Pengenalan
+                </div>
+                <h1 className="text-4xl md:text-5xl font-black text-emerald-900 mb-6 leading-tight">
+                  Apa itu <span className="text-emerald-600">Biodiversiti?</span>
+                </h1>
+                <div className="grid md:grid-cols-2 gap-8 items-center">
+                  <div className="space-y-4">
+                    <p className="text-xl text-slate-700 leading-relaxed font-medium">
+                      Kepelbagaian organisma (mikroorganisma, haiwan, tumbuhan) yang hidup di habitat dan ekosistem yang berbeza.
+                    </p>
+                    <div className="bg-emerald-50 p-6 rounded-2xl border-2 border-emerald-100 flex items-start gap-4">
+                      <div className="bg-emerald-600 p-2 rounded-lg text-white shadow-lg">
+                        <MapPin className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-emerald-800">Bagaimana ia wujud?</h4>
+                        <p className="text-sm text-slate-600">Hasil daripada kepelbagaian habitat dan cuaca yang ekstrem atau berbeza di seluruh dunia.</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="bg-slate-100 rounded-3xl overflow-hidden aspect-video relative shadow-xl border-4 border-white">
+                    <AIImage 
+                      prompt="Tropical rainforest with dense trees, sunlight through leaves, colorful birds and butterflies" 
+                      alt="Hutan Hujan Tropika" 
+                      className="w-full h-full"
+                    />
+                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-4">
+                      <p className="text-white text-xs font-bold uppercase tracking-widest">Hutan Hujan Tropika: Syurga Biodiversiti</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. Kepentingan Biodiversiti */}
+            <section>
+              <div className="text-center mb-10">
+                <h2 className="text-3xl font-black text-slate-800">Kenapa Kita Perlu Biodiversiti?</h2>
+                <div className="w-20 h-1.5 bg-emerald-500 mx-auto mt-2 rounded-full"></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[
+                  { icon: <ShoppingCart className="w-8 h-8"/>, title: "Sumber Makanan", desc: "Membekalkan nutrisi harian manusia daripada tumbuhan dan haiwan.", prompt: "A platter of fresh tropical fruits, vegetables, and cooked fish on a wooden table" },
+                  { icon: <RefreshCcw className="w-8 h-8"/>, title: "Keseimbangan Alam", desc: "Melibatkan kitar nutrien, pendebungaan, dan kawalan biologi.", prompt: "A honey bee pollinating a bright flower in a sunny garden" },
+                  { icon: <Stethoscope className="w-8 h-8"/>, title: "Perubatan", desc: "Herba dan ekstrak tumbuhan sebagai bahan aktif ubat-ubatan.", prompt: "Herbal medicine ingredients like ginger, turmeric, and dried leaves in small bowls" },
+                  { icon: <DollarSign className="w-8 h-8"/>, title: "Ekonomi & Pelancongan", desc: "Tempat rekreasi dan pelancongan menjana pendapatan negara.", prompt: "Eco-tourism resort with clear water and green mountains in Malaysia" },
+                  { icon: <Hammer className="w-8 h-8"/>, title: "Bahan Mentah Industri", desc: "Kayu balak, rotan, dan buluh untuk pembinaan dan perabot.", prompt: "Polished wood logs and traditional rattan furniture" },
+                  { icon: <GraduationCap className="w-8 h-8"/>, title: "Pendidikan & Sains", desc: "Kajian saintifik untuk inovasi masa hadapan (Bioteknologi).", prompt: "Scientist in a lab studying a green plant in a test tube" }
+                ].map((item, i) => (
+                  <div key={i} className="bg-white rounded-[2rem] shadow-md border-b-8 border-slate-200 hover:border-emerald-500 hover:-translate-y-2 transition-all duration-300 overflow-hidden flex flex-col">
+                    <div className="h-40 w-full overflow-hidden">
+                      <AIImage prompt={item.prompt} alt={item.title} className="w-full h-full" />
+                    </div>
+                    <div className="p-6">
+                      <div className="mb-4 p-3 inline-block rounded-2xl bg-slate-100 text-slate-600">
+                        {item.icon}
+                      </div>
+                      <h3 className="text-xl font-black mb-2 text-slate-800">{item.title}</h3>
+                      <p className="text-slate-600 text-sm leading-relaxed">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* 3. Malaysia Mega Biodiversiti & Pengurusan */}
+            <div className="grid md:grid-cols-2 gap-8">
+              <section className="bg-gradient-to-br from-emerald-700 to-emerald-900 text-white p-8 rounded-[2.5rem] shadow-2xl relative overflow-hidden">
+                <h3 className="text-2xl font-black mb-4 flex items-center gap-2">
+                  <Globe className="w-8 h-8 text-emerald-300" />
+                  Malaysia: Negara Mega
+                </h3>
+                <p className="mb-6 opacity-90 leading-relaxed">
+                  Antara 12 negara terkaya di dunia! Kita mempunyai spesies <strong>Endemik</strong> (spesies yang hanya ada di kawasan ini) yang wajib dipelihara.
+                </p>
+                <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20">
+                  <div className="text-xs uppercase tracking-widest font-bold text-emerald-300 mb-2">Spesies Ikonik Malaysia</div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center">
+                      <div className="aspect-square bg-white/20 rounded-2xl mb-2 overflow-hidden border-2 border-white/10">
+                        <AIImage prompt="Giant Rafflesia flower on the forest floor, close up" alt="Bunga Pakma" className="w-full h-full" />
+                      </div>
+                      <span className="text-[10px] font-bold">Bunga Pakma</span>
+                    </div>
+                    <div className="text-center">
+                      <div className="aspect-square bg-white/20 rounded-2xl mb-2 overflow-hidden border-2 border-white/10">
+                        <AIImage prompt="An Orang Utan climbing a tree in the jungle of Borneo" alt="Orang Utan" className="w-full h-full" />
+                      </div>
+                      <span className="text-[10px] font-bold">Orang Utan</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="bg-rose-50 p-8 rounded-[2.5rem] border-2 border-rose-100 shadow-xl overflow-hidden flex flex-col">
+                <h3 className="text-2xl font-black mb-4 text-rose-800 flex items-center gap-2">
+                  <AlertCircle className="w-8 h-8" />
+                  Kesan Manusia & Pemuliharaan
+                </h3>
+                <div className="flex-1 rounded-2xl overflow-hidden mb-4 shadow-inner border border-rose-200 bg-white">
+                  <AIImage prompt="Comparison of a healthy green forest next to a deforested area" alt="Kesan Aktiviti Manusia" className="w-full h-full" />
+                </div>
+                <div className="space-y-4">
+                  <div className="flex items-start gap-4 p-4 bg-white rounded-2xl shadow-sm border border-rose-100">
+                    <div className="bg-rose-600 text-white p-2 rounded-lg"><Activity className="w-5 h-5"/></div>
+                    <div>
+                      <h4 className="font-bold text-rose-700">Kesan Aktiviti</h4>
+                      <p className="text-xs text-slate-500">Pembalakan haram, pemburuan, dan pencemaran memusnahkan habitat.</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            {/* 4. Klasifikasi Organisma */}
+            <section className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100">
+              <div className="text-center mb-10">
+                <h2 className="text-3xl font-black text-emerald-800">Klasifikasi Organisma</h2>
+                <p className="text-slate-500">Mengenali perbezaan antara Haiwan dan Tumbuhan.</p>
+              </div>
+
+              <div className="space-y-12">
+                {/* Haiwan Vertebrata */}
+                <div>
+                  <h3 className="text-xl font-black mb-6 flex items-center gap-2 text-slate-700 uppercase tracking-widest">
+                    <div className="w-2 h-8 bg-emerald-500 rounded-full"></div>
+                    Vertebrata (Bertulang Belakang)
+                  </h3>
+                  <div className="overflow-x-auto rounded-3xl border border-slate-200 shadow-inner mb-8">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-slate-100 text-slate-800">
+                        <tr>
+                          <th className="p-4">Kumpulan</th>
+                          <th className="p-4">Ciri Utama</th>
+                          <th className="p-4">Contoh</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {[
+                          { group: "Ikan", detail: "Sisik berlendir, insang, poikilotera", example: "Ikan Yu, Ikan Pari", prompt: "A sleek shark underwater with gills visible" },
+                          { group: "Amfibia", detail: "Kulit lembap, anak berinsang, poikilotera", example: "Katak, Salamander", prompt: "A green frog with moist skin on a leaf" },
+                          { group: "Reptilia", detail: "Sisik keras, peparu, bertelur, poikilotera", example: "Penyu, Ular", prompt: "A sea turtle swimming in blue ocean" },
+                          { group: "Burung", detail: "Bulu pelepah, peparu, homoiotera", example: "Burung Helang, Ayam", prompt: "A majestic eagle in flight" },
+                          { group: "Mamalia", detail: "Bulu/Rambut, beranak, homoiotera", example: "Kucing, Gajah, Paus", prompt: "A mother elephant with her calf" }
+                        ].map((v, i) => (
+                          <tr key={i} className="hover:bg-emerald-50 transition">
+                            <td className="p-4 font-bold">{v.group}</td>
+                            <td className="p-4">{v.detail}</td>
+                            <td className="p-4 flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-xl overflow-hidden bg-slate-200 flex-shrink-0">
+                                <AIImage prompt={v.prompt} alt={v.group} className="w-full h-full" />
+                              </div>
+                              {v.example}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Tumbuhan: Monokot vs Dicot */}
+                <div className="grid md:grid-cols-2 gap-8">
+                  <div className="bg-emerald-50 p-8 rounded-[2rem] border-2 border-emerald-100 relative overflow-hidden flex flex-col">
+                    <h3 className="text-xl font-black mb-6 text-emerald-800 uppercase tracking-widest text-center">Monokotiledon</h3>
+                    <div className="flex-1 rounded-2xl overflow-hidden mb-6 border-4 border-white shadow-lg h-48">
+                      <AIImage prompt="Close up of a corn plant leaf with parallel veins and a single cotyledon seed" alt="Monokotiledon" className="w-full h-full" />
+                    </div>
+                    <div className="flex flex-col items-center gap-4">
+                      <div className="grid grid-cols-2 gap-2 w-full text-center text-xs">
+                        <div className="p-3 bg-white rounded-xl shadow-sm"><span className="block font-bold">Daun</span>Urat Selari</div>
+                        <div className="p-3 bg-white rounded-xl shadow-sm"><span className="block font-bold">Akar</span>Serabut</div>
+                      </div>
+                      <div className="mt-2 text-emerald-700 font-bold">Contoh: Jagung, Padi</div>
+                    </div>
+                  </div>
+
+                  <div className="bg-emerald-900 p-8 rounded-[2rem] text-white relative overflow-hidden flex flex-col">
+                    <h3 className="text-xl font-black mb-6 text-emerald-100 uppercase tracking-widest text-center">Dikotiledon</h3>
+                    <div className="flex-1 rounded-2xl overflow-hidden mb-6 border-4 border-emerald-700 shadow-lg h-48">
+                      <AIImage prompt="Close up of a hibiscus flower leaf with netted veins and two cotyledon seeds" alt="Dikotiledon" className="w-full h-full" />
+                    </div>
+                    <div className="flex flex-col items-center gap-4">
+                      <div className="grid grid-cols-2 gap-2 w-full text-center text-xs">
+                        <div className="p-3 bg-emerald-800/50 rounded-xl shadow-sm"><span className="block font-bold text-emerald-200">Daun</span>Urat Jejaring</div>
+                        <div className="p-3 bg-emerald-800/50 rounded-xl shadow-sm"><span className="block font-bold text-emerald-200">Akar</span>Tunjang</div>
+                      </div>
+                      <div className="mt-2 text-emerald-300 font-bold">Contoh: Bunga Raya, Durian</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Uji Diri */}
+            <div className="text-center bg-emerald-800 p-12 rounded-[3rem] text-white shadow-2xl space-y-6">
+              <h2 className="text-3xl font-black">Dah bersedia untuk Cabaran?</h2>
+              <p className="text-emerald-100 opacity-80 max-w-xl mx-auto italic">
+                Uji ingatan anda tentang ciri-ciri vertebrata dan perbezaan tumbuhan berbunga.
+              </p>
+              <button 
+                onClick={startQuiz}
+                className="bg-white text-emerald-800 px-12 py-5 rounded-2xl text-xl font-black shadow-xl hover:bg-emerald-50 hover:scale-105 transition active:scale-95 flex items-center gap-3 mx-auto"
+              >
+                <HelpCircle className="w-7 h-7" />
+                Mula Ujian Sekarang
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="max-w-3xl mx-auto py-8">
+            {!isAllCorrect && (
+              <div className="mb-8 bg-slate-900 text-white p-6 rounded-[2rem] flex items-center gap-4 shadow-2xl border border-emerald-500/30">
+                <div className="bg-amber-500 p-3 rounded-2xl animate-pulse">
+                  <AlertCircle className="text-white w-6 h-6" />
+                </div>
+                <div>
+                  <p className="font-bold text-lg leading-tight">Zon Peperiksaan</p>
+                  <p className="text-slate-400 text-sm">Nota ditutup. Selesaikan semua soalan untuk membuka semula akses.</p>
+                </div>
+              </div>
+            )}
+
+            {currentQuizStep === 'taking' && (
+              <div className="space-y-8 animate-in slide-in-from-bottom-12 duration-700">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-3xl font-black text-emerald-900">Kuiz Biodiversiti</h2>
+                  <span className="bg-emerald-100 text-emerald-800 px-4 py-2 rounded-xl text-xs font-black">
+                    {activeQuestions.length} SOALAN
+                  </span>
+                </div>
+
+                <div className="space-y-6">
+                  {activeQuestions.map((id, index) => {
+                    const q = allQuestions.find(curr => curr.id === id);
+                    return (
+                      <div key={q.id} className="bg-white p-8 rounded-[2.5rem] shadow-lg border border-slate-100">
+                        <div className="flex justify-between mb-6">
+                          <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
+                            q.level === 'Mudah' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                          }`}>
+                            Aras {q.level}
+                          </span>
+                          <span className="text-slate-300 font-bold">#{index + 1}</span>
+                        </div>
+                        <p className="text-xl font-bold mb-8 text-slate-800">{q.q}</p>
+                        <div className="grid gap-3">
+                          {q.options.map((opt, i) => (
+                            <button
+                              key={i}
+                              onClick={() => setAnswers(prev => ({ ...prev, [q.id]: i }))}
+                              className={`p-5 rounded-2xl text-left transition-all border-2 flex items-center gap-4 ${
+                                answers[q.id] === i 
+                                  ? 'border-emerald-600 bg-emerald-50 shadow-md' 
+                                  : 'border-slate-100 hover:border-emerald-200 hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black ${
+                                answers[q.id] === i ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                              }`}>
+                                {String.fromCharCode(65 + i)}
+                              </div>
+                              <span className="font-bold">{opt}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex justify-center pt-10">
+                  <button
+                    onClick={submitQuiz}
+                    disabled={activeQuestions.some(id => answers[id] === undefined)}
+                    className="px-16 py-5 rounded-2xl font-black text-xl shadow-2xl bg-emerald-700 text-white disabled:bg-slate-200 disabled:text-slate-400"
+                  >
+                    Semak Jawapan
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {currentQuizStep === 'review' && (
+              <div className="space-y-8 animate-in fade-in zoom-in-95 duration-500">
+                <div className="bg-rose-600 text-white p-10 rounded-[3rem] text-center shadow-2xl">
+                  <h2 className="text-3xl font-black mb-2">Ada yang Belum Tepat!</h2>
+                  <p className="text-rose-100 opacity-90">Sila buat pembetulan pada soalan berikut.</p>
+                </div>
+
+                <div className="space-y-6">
+                  {activeQuestions.map((id) => {
+                    const q = allQuestions.find(curr => curr.id === id);
+                    const isCorrect = answers[id] === q.correct;
+                    return (
+                      <div key={id} className={`p-8 rounded-[2.5rem] border-4 ${isCorrect ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200 shadow-lg'}`}>
+                        <div className="flex items-center gap-3 mb-4">
+                          {isCorrect ? <CheckCircle2 className="text-emerald-600" /> : <RefreshCcw className="text-rose-600" />}
+                          <span className={`font-black ${isCorrect ? 'text-emerald-800' : 'text-rose-800'}`}>
+                            {isCorrect ? 'Betul!' : 'Sila Kaji Semula'}
+                          </span>
+                        </div>
+                        <p className="text-xl font-bold mb-4">{q.q}</p>
+                        {!isCorrect && (
+                          <div className="p-4 bg-emerald-100 rounded-xl border border-emerald-200">
+                            <span className="block text-xs font-black text-emerald-600 mb-1 uppercase tracking-widest">Jawapan Sebenar:</span>
+                            <span className="text-emerald-800 font-bold">{q.options[q.correct]}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex justify-center pt-8">
+                  <button onClick={redoWrongQuestions} className="bg-emerald-800 text-white px-16 py-5 rounded-2xl font-black text-xl shadow-2xl hover:scale-105 transition">
+                    Ulang Soalan Salah
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {currentQuizStep === 'finished' && (
+              <div className="text-center py-20 animate-in zoom-in duration-700 bg-white rounded-[4rem] shadow-2xl border border-emerald-100 px-8">
+                <Award className="w-48 h-48 text-amber-500 mx-auto mb-10 drop-shadow-2xl" />
+                <h1 className="text-5xl font-black text-emerald-900 mb-8 leading-tight">
+                  TAHNIAH, ANDA PAKAR BIODIVERSITI!
+                </h1>
+                <div className="flex justify-center gap-4">
+                  <button onClick={() => setView('notes')} className="bg-slate-100 text-slate-700 px-10 py-5 rounded-2xl font-black">
+                    Buka Nota
+                  </button>
+                  <button onClick={startQuiz} className="bg-emerald-600 text-white px-10 py-5 rounded-2xl font-black shadow-xl">
+                    Cabaran Baru
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <footer className="mt-20 border-t border-slate-200 py-12 text-center">
+        <div className="max-w-xs mx-auto mb-4">
+          <div className="h-1 bg-emerald-200 rounded-full"></div>
+        </div>
+        <p className="text-slate-400 font-bold text-sm tracking-widest uppercase">
+          KSSM Sains Tingkatan 2 • AI Visual Learning
+        </p>
+      </footer>
+    </div>
+  );
+};
+
+export default App;
